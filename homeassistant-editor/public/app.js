@@ -375,6 +375,7 @@ const TRIGGER_TYPES = [
     { id: 'event', name: 'Event', icon: 'zap' },
     { id: 'persistent_notification', name: 'Persistent Notification', icon: 'bell' },
     { id: 'device', name: 'Device', icon: 'smartphone' },
+    { id: 'tag', name: 'Tag', icon: 'link' },
     { id: 'template', name: 'Template', icon: 'code' },
     { id: 'zone', name: 'Zone', icon: 'map-pin' },
     { id: 'homeassistant', name: 'Home Assistant', icon: 'home' },
@@ -3633,6 +3634,12 @@ function initBlockContextMenu(blockEl) {
                 </svg>
                 <span>Auto-name with AI</span>
             </div>
+            <div class="block-menu-item ai-autoname-all-blocks">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2">
+                    <path d="M12 2L14.4 7.6L20 10L14.4 12.4L12 18L9.6 12.4L4 10L9.6 7.6L12 2Z"/>
+                </svg>
+                <span>Auto-name all blocks with AI</span>
+            </div>
             <div class="block-menu-item danger delete-block">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <polyline points="3 6 5 6 21 6" />
@@ -3674,6 +3681,15 @@ function initBlockContextMenu(blockEl) {
                 me.stopPropagation();
                 menu.remove();
                 await autoNameBlockWithAI(blockEl);
+            });
+        }
+
+        const aiAutonameAllBtn = menu.querySelector('.ai-autoname-all-blocks');
+        if (aiAutonameAllBtn) {
+            aiAutonameAllBtn.addEventListener('click', async (me) => {
+                me.stopPropagation();
+                menu.remove();
+                await autoNameAllBlocksWithAI();
             });
         }
 
@@ -5063,6 +5079,9 @@ function getBlockTitle(block, type) {
     if (block.platform === 'device' || block.trigger === 'device') {
         return `Device: ${getDeviceName(block.device_id)}`;
     }
+    if (block.platform === 'tag' || block.trigger === 'tag') {
+        return `Tag: ${block.tag_id || 'tag'}`;
+    }
     if (block.platform === 'homeassistant' || block.trigger === 'homeassistant') {
         return `Home Assistant: ${block.event || 'start'}`;
     }
@@ -5561,6 +5580,16 @@ function getBlockFields(block, type) {
 
         const idsDV = Array.isArray(block.id) ? block.id.join(', ') : block.id;
         fields.push(createFieldHtml('Trigger ID', 'id', idsDV || ''));
+        return fields.join('');
+    }
+
+    // Tag trigger fields (NFC tags)
+    if (block.trigger === 'tag' || block.platform === 'tag') {
+        fields.push(createFieldHtml('Tag ID', 'tag_id', block.tag_id || '', 'input', { placeholder: 'NFC tag ID' }));
+        fields.push(createFieldHtml('Device (optional)', 'device_id', block.device_id || '', 'device', { placeholder: 'Limit to one device...' }));
+
+        const ids = Array.isArray(block.id) ? block.id.join(', ') : block.id;
+        fields.push(createFieldHtml('Trigger ID', 'id', ids || ''));
         return fields.join('');
     }
 
@@ -6996,6 +7025,7 @@ function applyFieldValidation(blockEl) {
         else if (typeKey === 'zone') required = ['entity_id', 'zone'];
         else if (typeKey === 'mqtt') required = ['topic'];
         else if (typeKey === 'webhook') required = ['webhook_id'];
+        else if (typeKey === 'tag') required = ['tag_id'];
     } else if (isCondition) {
         if (typeKey === 'state') required = ['entity_id', 'state'];
         else if (typeKey === 'numeric_state') required = ['entity_id'];
@@ -7358,6 +7388,8 @@ function createNewBlock(section, type) {
                 return { trigger: 'mqtt', topic: '', payload: '' };
             case 'webhook':
                 return { trigger: 'webhook', webhook_id: '' };
+            case 'tag':
+                return { trigger: 'tag', tag_id: '' };
             case 'time_pattern':
                 return { trigger: 'time_pattern', hours: '*', minutes: '*', seconds: '0' };
             default:
@@ -10607,16 +10639,14 @@ Rules:
 }
 
 /**
- * Auto-name a single action or condition block with Gemini
+ * Ask Gemini for a short title for one block.
  */
-async function autoNameBlockWithAI(blockEl) {
+async function generateBlockName(blockEl) {
     const section = inferBlockSectionFromElement(blockEl);
     const parseSection = section === 'triggers' ? 'trigger' : (section === 'conditions' ? 'condition' : 'action');
     const parsed = parseBlockElement(blockEl, parseSection);
-    
-    showToast('Generating block title with Gemini...', 'info');
-    try {
-        const prompt = `You are a Home Assistant automation expert. Given the following Home Assistant ${parseSection} block definition:
+
+    const prompt = `You are a Home Assistant automation expert. Given the following Home Assistant ${parseSection} block definition:
 ${JSON.stringify(parsed, null, 2)}
 
 Provide a concise, human-friendly 2 to 5 word title/alias describing what this block does (e.g. "Turn on Bed Light", "Wait for Front Door Motion", "Dim Bed Light to 20%", "If Bed Light Is On").
@@ -10625,16 +10655,29 @@ Rules:
 - Capitalize words cleanly.
 - No markdown, no quotes, no explanations, no trailing punctuation.`;
 
-        const generatedName = await callGemini(prompt);
+    return callGemini(prompt);
+}
+
+function applyBlockName(blockEl, generatedName) {
+    const titleInput = blockEl.querySelector('.block-title-input');
+    if (titleInput) {
+        titleInput.value = generatedName;
+        titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+        titleInput.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const aliasText = blockEl.querySelector('.block-alias-text');
+    if (aliasText) aliasText.textContent = generatedName;
+}
+
+/**
+ * Auto-name a single action or condition block with Gemini
+ */
+async function autoNameBlockWithAI(blockEl) {
+    showToast('Generating block title with Gemini...', 'info');
+    try {
+        const generatedName = await generateBlockName(blockEl);
         if (generatedName) {
-            const titleInput = blockEl.querySelector('.block-title-input');
-            if (titleInput) {
-                titleInput.value = generatedName;
-                titleInput.dispatchEvent(new Event('input', { bubbles: true }));
-                titleInput.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-            const aliasText = blockEl.querySelector('.block-alias-text');
-            if (aliasText) aliasText.textContent = generatedName;
+            applyBlockName(blockEl, generatedName);
 
             checkDirty();
             updateYamlView();
@@ -10644,4 +10687,44 @@ Rules:
         console.error('[Gemini AI] Auto-name block error:', err);
         showToast(`Block auto-name failed: ${err.message}`, 'error');
     }
+}
+
+/**
+ * Auto-name every block that does not have a title yet.
+ */
+async function autoNameAllBlocksWithAI() {
+    const blockEls = Array.from(document.querySelectorAll(
+        '#triggers-container .action-block, #conditions-container .action-block, #actions-container .action-block'
+    )).filter(blockEl => {
+        const titleInput = blockEl.querySelector('.block-title-input');
+        return !titleInput || !titleInput.value.trim();
+    });
+
+    if (!blockEls.length) {
+        showToast('All blocks already have names', 'info');
+        return;
+    }
+
+    showToast(`Naming ${blockEls.length} block${blockEls.length === 1 ? '' : 's'} with Gemini...`, 'info');
+    let named = 0;
+    let failed = 0;
+
+    for (const blockEl of blockEls) {
+        try {
+            const generatedName = await generateBlockName(blockEl);
+            if (!generatedName) continue;
+            applyBlockName(blockEl, generatedName);
+            named++;
+        } catch (err) {
+            console.error('[Gemini AI] Auto-name all error:', err);
+            failed++;
+        }
+    }
+
+    checkDirty();
+    updateYamlView();
+    showToast(
+        `Named ${named} block${named === 1 ? '' : 's'}${failed ? ` (${failed} failed)` : ''}`,
+        failed ? 'warning' : 'success'
+    );
 }
