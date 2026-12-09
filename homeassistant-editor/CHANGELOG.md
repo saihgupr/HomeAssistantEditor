@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Auto-name all steps (#23)**: the new sparkle button beside the Enabled toggle names every unnamed trigger, condition, and action step in one click, including nested steps. Steps that already have a name are skipped. Naming runs one Gemini request per unnamed step, so it takes a moment on bigger automations.
+
 ## [1.3.2] - 2026-11-13
 
 ### Fixed

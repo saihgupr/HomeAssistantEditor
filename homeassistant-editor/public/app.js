@@ -304,6 +304,7 @@ const elements = {
     btnTestGeminiKey: document.getElementById('btn-test-gemini-key'),
     settingGeminiModel: document.getElementById('setting-gemini-model'),
     btnAiName: document.getElementById('btn-ai-name'),
+    btnAiNameAll: document.getElementById('btn-ai-name-all'),
     btnAiDescription: document.getElementById('btn-ai-description'),
 
     // Trace Panel
@@ -8899,6 +8900,9 @@ function initEventListeners() {
     if (elements.btnAiName) {
         elements.btnAiName.addEventListener('click', autoNameItemWithAI);
     }
+    if (elements.btnAiNameAll) {
+        elements.btnAiNameAll.addEventListener('click', autoNameAllBlocksWithAI);
+    }
     if (elements.btnAiDescription) {
         elements.btnAiDescription.addEventListener('click', autoDescribeItemWithAI);
     }
@@ -10609,12 +10613,12 @@ Rules:
 /**
  * Auto-name a single action or condition block with Gemini
  */
-async function autoNameBlockWithAI(blockEl) {
+async function autoNameBlockWithAI(blockEl, options = {}) {
     const section = inferBlockSectionFromElement(blockEl);
     const parseSection = section === 'triggers' ? 'trigger' : (section === 'conditions' ? 'condition' : 'action');
     const parsed = parseBlockElement(blockEl, parseSection);
-    
-    showToast('Generating block title with Gemini...', 'info');
+
+    if (!options.quiet) showToast('Generating block title with Gemini...', 'info');
     try {
         const prompt = `You are a Home Assistant automation expert. Given the following Home Assistant ${parseSection} block definition:
 ${JSON.stringify(parsed, null, 2)}
@@ -10638,10 +10642,62 @@ Rules:
 
             checkDirty();
             updateYamlView();
-            showToast(`Action named "${generatedName}"`, 'success');
+            if (!options.quiet) showToast(`Action named "${generatedName}"`, 'success');
+            return true;
         }
+        return false;
     } catch (err) {
         console.error('[Gemini AI] Auto-name block error:', err);
-        showToast(`Block auto-name failed: ${err.message}`, 'error');
+        if (!options.quiet) showToast(`Block auto-name failed: ${err.message}`, 'error');
+        return false;
     }
+}
+
+/**
+ * Auto-name every unnamed step in the open automation with Gemini (#23).
+ * Blocks that already have a name are left alone. Naming runs one block
+ * at a time, so this takes a moment on bigger automations.
+ */
+let isAutoNamingAll = false;
+async function autoNameAllBlocksWithAI() {
+    if (isAutoNamingAll) return;
+
+    const containers = [elements.triggersContainer, elements.conditionsContainer, elements.actionsContainer].filter(Boolean);
+    const blocks = containers.flatMap(container => [...container.querySelectorAll('.action-block')]);
+    const unnamed = blocks.filter(blockEl => {
+        const titleInput = blockEl.querySelector('.block-title-input');
+        return !(titleInput?.value || '').trim();
+    });
+
+    if (unnamed.length === 0) {
+        showToast(blocks.length === 0 ? 'No steps to name' : 'All steps already have names', 'info');
+        return;
+    }
+
+    isAutoNamingAll = true;
+    if (elements.btnAiNameAll) elements.btnAiNameAll.disabled = true;
+    showToast(`Naming ${unnamed.length} step${unnamed.length === 1 ? '' : 's'} with Gemini...`, 'info');
+
+    let named = 0;
+    let failed = 0;
+    try {
+        for (const blockEl of unnamed) {
+            if (await autoNameBlockWithAI(blockEl, { quiet: true })) {
+                named++;
+            } else {
+                failed++;
+            }
+        }
+    } finally {
+        isAutoNamingAll = false;
+        if (elements.btnAiNameAll) elements.btnAiNameAll.disabled = false;
+    }
+
+    checkDirty();
+    updateYamlView();
+    const skipped = blocks.length - unnamed.length;
+    const summary = `Named ${named} step${named === 1 ? '' : 's'}`
+        + (failed > 0 ? `, ${failed} failed` : '')
+        + (skipped > 0 ? `, skipped ${skipped} already named` : '');
+    showToast(summary, failed > 0 ? 'error' : 'success');
 }
