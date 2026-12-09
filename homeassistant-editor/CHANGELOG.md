@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **Tag trigger (#15)**: automations based on an NFC tag can now be created in the trigger picker, not just edited. Choose Tag, enter the tag ID, and optionally narrow it with a device, area, or label ID.
+
 ## [1.3.2] - 2026-11-13
 
 ### Fixed

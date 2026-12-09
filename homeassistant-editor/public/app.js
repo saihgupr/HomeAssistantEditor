@@ -380,6 +380,7 @@ const TRIGGER_TYPES = [
     { id: 'homeassistant', name: 'Home Assistant', icon: 'home' },
     { id: 'mqtt', name: 'MQTT', icon: 'rss' },
     { id: 'webhook', name: 'Webhook', icon: 'link' },
+    { id: 'tag', name: 'Tag', icon: 'tag' },
     { id: 'time_pattern', name: 'Time Pattern', icon: 'clock' }
 ];
 
@@ -5072,6 +5073,9 @@ function getBlockTitle(block, type) {
     if (block.platform === 'webhook' || block.trigger === 'webhook') {
         return `Webhook: ${block.webhook_id || 'webhook'}`;
     }
+    if (block.platform === 'tag' || block.trigger === 'tag') {
+        return `Tag: ${block.tag_id || 'tag'}`;
+    }
     if (block.platform === 'zone' || block.trigger === 'zone') {
         const entity = getEntityName(block.entity_id);
         return `${entity} ${block.event || 'enters'} zone`;
@@ -5538,6 +5542,18 @@ function getBlockFields(block, type) {
         fields.push(createFieldHtml('Webhook ID', 'webhook_id', block.webhook_id || ''));
         const methodsValue = Array.isArray(block.allowed_methods) ? block.allowed_methods.join(', ') : (block.allowed_methods || '');
         fields.push(createFieldHtml('Allowed Methods', 'allowed_methods', methodsValue, 'input', { placeholder: 'GET, POST, PUT...' }));
+
+        const ids = Array.isArray(block.id) ? block.id.join(', ') : block.id;
+        fields.push(createFieldHtml('Trigger ID', 'id', ids || ''));
+        return fields.join('');
+    }
+
+    // Tag trigger fields
+    if (block.trigger === 'tag' || block.platform === 'tag') {
+        fields.push(createFieldHtml('Tag ID', 'tag_id', block.tag_id || ''));
+        fields.push(createFieldHtml('Device (optional)', 'device_id', block.device_id || '', 'device', { placeholder: 'Search devices...' }));
+        fields.push(createFieldHtml('Area (optional)', 'area_id', block.area_id || '', 'area'));
+        fields.push(createFieldHtml('Label ID (optional)', 'label_id', block.label_id || ''));
 
         const ids = Array.isArray(block.id) ? block.id.join(', ') : block.id;
         fields.push(createFieldHtml('Trigger ID', 'id', ids || ''));
@@ -6739,6 +6755,14 @@ function parseBlockElement(blockEl, section, baseData = null) {
             } else {
                 delete blockData.attribute;
             }
+        } else if (name === 'device_id' || name === 'area_id' || name === 'label_id') {
+            // Optional scope fields (e.g. on tag triggers): clearing the
+            // field removes the key instead of leaving the old value in.
+            if (value && value.trim() !== '') {
+                blockData[name] = value;
+            } else {
+                delete blockData[name];
+            }
         } else if (name === 'mode') {
             if (value) blockData.mode = value;
         } else if (name === 'zone') {
@@ -6996,6 +7020,7 @@ function applyFieldValidation(blockEl) {
         else if (typeKey === 'zone') required = ['entity_id', 'zone'];
         else if (typeKey === 'mqtt') required = ['topic'];
         else if (typeKey === 'webhook') required = ['webhook_id'];
+        else if (typeKey === 'tag') required = ['tag_id'];
     } else if (isCondition) {
         if (typeKey === 'state') required = ['entity_id', 'state'];
         else if (typeKey === 'numeric_state') required = ['entity_id'];
@@ -7358,6 +7383,8 @@ function createNewBlock(section, type) {
                 return { trigger: 'mqtt', topic: '', payload: '' };
             case 'webhook':
                 return { trigger: 'webhook', webhook_id: '' };
+            case 'tag':
+                return { trigger: 'tag', tag_id: '' };
             case 'time_pattern':
                 return { trigger: 'time_pattern', hours: '*', minutes: '*', seconds: '0' };
             default:
@@ -7453,6 +7480,7 @@ function getTypeIcon(iconName) {
         rss: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>',
         link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 1 0-7l2-2a5 5 0 0 1 7 7l-1 1"/><path d="M14 11a5 5 0 0 1 0 7l-2 2a5 5 0 0 1-7-7l1-1"/></svg>',
         target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
+        tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.83z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
         list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
         sunset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v2"/><path d="M4.22 7.22l1.42 1.42"/><path d="M1 12h2"/><path d="M21 12h2"/><path d="M18.36 8.64l1.42-1.42"/><path d="M4 16h16"/><path d="M8 20h8"/><path d="M6 16a6 6 0 0 1 12 0"/></svg>',
         'edit-3': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
