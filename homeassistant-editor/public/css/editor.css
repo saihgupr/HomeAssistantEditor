@@ -7753,11 +7753,66 @@ body.light-theme .item-category-badge {
 .scene-entity-actions {
   display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.scene-add-entity-btn {
+  display: inline-flex;
+  align-items: center;
   gap: 4px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.scene-add-entity-btn:hover {
+  background: var(--bg-active);
+  border-color: var(--border-light);
+}
+
+.scene-attrs-toggle,
+.scene-row-remove {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.scene-row-remove {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.scene-attrs-toggle:hover {
+  background: var(--bg-active);
+  border-color: var(--border-light);
+  color: var(--text-primary);
+}
+
+.scene-row-remove:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: var(--accent-red);
 }
 
 .scene-attrs-toggle.has-attrs {
-  color: var(--accent-color, #3b82f6);
+  color: var(--accent-blue);
+  border-color: rgba(54, 123, 235, 0.45);
+  background: rgba(54, 123, 235, 0.12);
 }
 
 .scene-entity-attrs-panel {
