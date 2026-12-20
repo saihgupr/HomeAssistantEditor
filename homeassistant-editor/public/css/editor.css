@@ -7675,4 +7675,114 @@ body.light-theme .item-category-badge {
   word-break: break-all;
 }
 
+/* Scene Editor */
+.scene-meta-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.scene-meta-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.scene-meta-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.scene-meta-field input,
+.scene-state-input,
+.scene-entity-fallback-input,
+.scene-attrs-input {
+  width: 100%;
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.scene-entities-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.scene-entities-header h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.scene-entities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.scene-entities-empty {
+  padding: 18px;
+  border: 1px dashed var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.scene-entity-row {
+  background: var(--bg-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+}
+
+.scene-entity-row-main {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(120px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.scene-entity-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.scene-attrs-toggle.has-attrs {
+  color: var(--accent-color, #3b82f6);
+}
+
+.scene-entity-attrs-panel {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+.scene-attrs-label {
+  display: block;
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.scene-attrs-input {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  resize: vertical;
+}
+
+.scene-attrs-error {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #f87171;
+}
+
 

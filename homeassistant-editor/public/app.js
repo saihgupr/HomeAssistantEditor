@@ -146,10 +146,11 @@ function getInitialThemeMode() {
 }
 
 const _state = {
-    currentGroup: 'automations', // 'automations' or 'scripts'
+    currentGroup: 'automations', // 'automations', 'scripts', or 'scenes'
     currentView: 'visual', // 'visual' or 'yaml'
     automations: [],
     scripts: [],
+    scenes: [],
     haStates: {},
     selectedItem: null,
     selectedItems: [], // Multi-select array
@@ -240,6 +241,7 @@ const elements = {
     groupItems: document.querySelectorAll('.group-item'),
     automationCount: document.getElementById('automation-count'),
     scriptCount: document.getElementById('script-count'),
+    sceneCount: document.getElementById('scene-count'),
 
     // Items list
     searchInput: document.getElementById('search-input'),
@@ -470,6 +472,23 @@ async function fetchScripts() {
         return data.scripts || [];
     } catch (error) {
         showToast('Failed to load scripts', 'error');
+        return [];
+    }
+}
+
+async function fetchScenes() {
+    try {
+        const res = await fetch('./api/scenes');
+        const data = await res.json();
+        if (data.success) {
+            state.scenes = data.scenes;
+            if (elements.sceneCount) {
+                elements.sceneCount.textContent = data.scenes.length;
+            }
+        }
+        return data.scenes || [];
+    } catch (error) {
+        showToast('Failed to load scenes', 'error');
         return [];
     }
 }
@@ -817,7 +836,8 @@ async function saveItem(options = {}) {
     item = cleanupInternalFields(item, true);
 
     const isAutomation = state.currentGroup === 'automations';
-    const endpoint = isAutomation ? './api/automation' : './api/script';
+    const isScene = state.currentGroup === 'scenes' || state.selectedItem?._type === 'scene';
+    const endpoint = isScene ? './api/scene' : (isAutomation ? './api/automation' : './api/script');
 
     console.log('[saveCurrentItem] Saving item:', item);
 
@@ -872,7 +892,7 @@ async function saveItem(options = {}) {
             // Config is valid, reload in HA first, then show a single success toast
             await reloadInHA(false);
             if (!silent) {
-                const typeLabel = isAutomation ? 'Automation' : 'Script';
+                const typeLabel = isScene ? 'Scene' : (isAutomation ? 'Automation' : 'Script');
                 const actionLabel = isRestoring ? 'restored' : 'saved';
                 showToast(`${typeLabel} ${actionLabel} and reloaded!`, 'success');
             }
@@ -887,19 +907,22 @@ async function saveItem(options = {}) {
 function deleteItem() {
     if (!state.selectedItem || state.isNewItem) return;
 
-    showConfirm(`Are you sure you want to delete "${state.selectedItem.alias}"?`, async () => {
+    showConfirm(`Are you sure you want to delete "${state.selectedItem.alias || state.selectedItem.name}"?`, async () => {
 
         const isAutomation = state.currentGroup === 'automations';
-        const endpoint = isAutomation
-            ? `./api/automation/${state.selectedItem.id}`
-            : `./api/script/${state.selectedItem.id}`;
+        const isScene = state.currentGroup === 'scenes' || state.selectedItem?._type === 'scene';
+        const endpoint = isScene
+            ? `./api/scene/${state.selectedItem.id}`
+            : (isAutomation
+                ? `./api/automation/${state.selectedItem.id}`
+                : `./api/script/${state.selectedItem.id}`);
 
         try {
             const res = await fetch(endpoint, { method: 'DELETE' });
             const data = await res.json();
 
             if (data.success) {
-                showToast(`${isAutomation ? 'Automation' : 'Script'} deleted`, 'success');
+                showToast(`${isScene ? 'Scene' : (isAutomation ? 'Automation' : 'Script')} deleted`, 'success');
                 state.selectedItem = null;
                 showEmptyState();
                 await loadItems();
@@ -914,9 +937,11 @@ function deleteItem() {
 }
 
 async function reloadInHA(showToastNotice = true) {
-    const endpoint = state.currentGroup === 'automations'
-        ? './api/reload/automations'
-        : './api/reload/scripts';
+    const endpoint = state.currentGroup === 'scenes'
+        ? './api/reload/scenes'
+        : (state.currentGroup === 'automations'
+            ? './api/reload/automations'
+            : './api/reload/scripts');
 
     try {
         await fetch(endpoint, { method: 'POST' });
@@ -954,18 +979,22 @@ function updateRunButtonState() {
 async function runSelectedItem() {
     if (!state.selectedItem) return;
 
-    const domain = state.currentGroup === 'automations' ? 'automation' : 'script';
+    const domain = state.currentGroup === 'scenes' || state.selectedItem?._type === 'scene'
+        ? 'scene'
+        : (state.currentGroup === 'automations' ? 'automation' : 'script');
     const itemId = state.selectedItem.id;
     const entityId = state.selectedItem.entity_id;
 
     // If already running, stop it
-    if (entityId && state.runningEntities.has(entityId)) {
+    if (domain !== 'scene' && entityId && state.runningEntities.has(entityId)) {
         return stopSelectedItem();
     }
 
     try {
-        state.runningEntities.add(entityId);
-        updateRunButtonState();
+        if (domain !== 'scene') {
+            state.runningEntities.add(entityId);
+            updateRunButtonState();
+        }
 
         const response = await fetch(`./api/run/${domain}/${encodeURIComponent(itemId)}`, {
             method: 'POST',
@@ -976,13 +1005,16 @@ async function runSelectedItem() {
         const result = await response.json();
 
         if (result.success) {
-            showToast(`${state.currentGroup === 'automations' ? 'Automation' : 'Script'} triggered successfully!`, 'success');
+            const runLabel = domain === 'scene' ? 'Scene activated!' : `${domain === 'automation' ? 'Automation' : 'Script'} triggered successfully!`;
+            showToast(runLabel, 'success');
             // Refresh traces after a short delay
-            setTimeout(() => {
-                if (String(state.selectedItem?.id) === String(itemId)) {
-                    loadTracesForItem();
-                }
-            }, 1500);
+            if (domain !== 'scene') {
+                setTimeout(() => {
+                    if (String(state.selectedItem?.id) === String(itemId)) {
+                        loadTracesForItem();
+                    }
+                }, 1500);
+            }
         } else {
             showToast(`Failed to trigger: ${result.error}`, 'error');
         }
@@ -1897,10 +1929,15 @@ function renderCurrentItems() {
         scripts.forEach(s => s._type = 'script');
         items = [...automations, ...scripts];
     } else {
-        items = state.currentGroup === 'automations' ? state.automations : state.scripts;
-        // Safety check if items is undefined (e.g. initial load failed or something)
-        if (!items) items = [];
-        items.forEach(i => i._type = state.currentGroup === 'automations' ? 'automation' : 'script');
+        if (state.currentGroup === 'scenes') {
+            items = state.scenes || [];
+            items.forEach(i => i._type = 'scene');
+        } else {
+            items = state.currentGroup === 'automations' ? state.automations : state.scripts;
+            // Safety check if items is undefined (e.g. initial load failed or something)
+            if (!items) items = [];
+            items.forEach(i => i._type = state.currentGroup === 'automations' ? 'automation' : 'script');
+        }
     }
 
     // Merge state data (last_triggered)
@@ -2013,8 +2050,15 @@ async function loadItems() {
         // Unified view: fetch both automations and scripts
         promises.push(fetchAutomations());
         promises.push(fetchScripts());
+    } else if (state.currentGroup === 'scenes') {
+        promises.push(fetchScenes());
     } else {
         promises.push(state.currentGroup === 'automations' ? fetchAutomations() : fetchScripts());
+    }
+
+    const listFilterBar = document.getElementById('list-filter-bar');
+    if (listFilterBar) {
+        listFilterBar.style.display = state.currentGroup === 'scenes' ? 'none' : '';
     }
 
     await Promise.all(promises);
@@ -2151,7 +2195,9 @@ function getItemTags(item) {
     });
 
     // Add labels from HA metadata
-    const entityId = item._type === 'automation' ? `automation.${item.id}` : `script.${item.id}`;
+    const entityId = item._type === 'scene'
+        ? `scene.${item.id}`
+        : (item._type === 'automation' ? `automation.${item.id}` : `script.${item.id}`);
     const haInfo = state.haMetadata.entities[entityId];
     if (haInfo && haInfo.labels) {
         haInfo.labels.forEach(label => {
@@ -2414,18 +2460,23 @@ function selectItem(id, forceType = null) {
     // We cast both to string to be safe
     const automation = state.automations.find(i => String(i.id) === String(id));
     const script = state.scripts.find(i => String(i.id) === String(id));
-    const item = automation || script;
+    const scene = (state.scenes || []).find(i => String(i.id) === String(id));
+    const item = forceType === 'scene'
+        ? scene
+        : (forceType === 'automation'
+            ? automation
+            : (forceType === 'script' ? script : (automation || script || scene)));
 
     if (!item) {
         console.warn('[selectItem] Item NOT found in state:', id);
         return;
     }
 
-    const type = forceType || (automation ? 'automation' : 'script');
+    const type = forceType || (item._type || (scene && item === scene ? 'scene' : (automation ? 'automation' : 'script')));
 
     // Sync selected type and group if needed
     // IMPORTANT: If we are in a folder, we stay in folder view but still track the group internally
-    const expectedGroup = type === 'automation' ? 'automations' : 'scripts';
+    const expectedGroup = type === 'scene' ? 'scenes' : (type === 'automation' ? 'automations' : 'scripts');
     if (state.currentGroup !== expectedGroup) {
         state.currentGroup = expectedGroup;
 
@@ -2507,14 +2558,24 @@ function moveListSelection(delta) {
 
 function populateEditor(item, expansionState = null) {
     const isAutomation = item._type === 'automation';
+    const isScene = item._type === 'scene';
 
     try {
         clearActionSelection();
         // Basic fields
         if (elements.editorAlias) {
-            elements.editorAlias.value = item.alias || '';
+            elements.editorAlias.value = item.alias || item.name || '';
+            elements.editorAlias.placeholder = isScene ? 'Scene Name' : (isAutomation ? 'Automation Name' : 'Script Name');
             autoResizeInput(elements.editorAlias);
         }
+        const descWrapper = elements.editorDescription?.closest('.editor-desc-row');
+        if (descWrapper) descWrapper.style.display = isScene ? 'none' : '';
+        const tagsArea = document.querySelector('.editor-tags-area');
+        if (tagsArea) tagsArea.style.display = isScene ? 'none' : '';
+        const enabledToggle = elements.editorEnabled?.closest('.enabled-toggle');
+        if (enabledToggle) enabledToggle.style.display = isScene ? 'none' : '';
+        const sceneSection = document.getElementById('scene-editor-section');
+        const actionsSection = document.getElementById('actions-section');
         const descText = item.description || '';
         const extractedTags = extractTagsFromText(descText);
         const variableTags = getVariableTags(item.variables);
@@ -2548,11 +2609,13 @@ function populateEditor(item, expansionState = null) {
             }
         }
 
-        // Show/hide automation-specific sections
+        // Show/hide automation-specific and scene-specific sections
         const triggersInfo = document.getElementById('triggers-section');
         const conditionsInfo = document.getElementById('conditions-section');
-        if (triggersInfo) triggersInfo.style.display = isAutomation ? 'block' : 'none';
-        if (conditionsInfo) conditionsInfo.style.display = isAutomation ? 'block' : 'none';
+        if (triggersInfo) triggersInfo.style.display = (!isScene && isAutomation) ? 'block' : 'none';
+        if (conditionsInfo) conditionsInfo.style.display = (!isScene && isAutomation) ? 'block' : 'none';
+        if (actionsSection) actionsSection.style.display = isScene ? 'none' : 'block';
+        if (sceneSection) sceneSection.style.display = isScene ? 'block' : 'none';
 
         // Blueprint banner handling
         const blueprintSection = document.getElementById('blueprint-section');
@@ -2591,7 +2654,11 @@ function populateEditor(item, expansionState = null) {
         }
 
         // Populate blocks safely
-        if (isAutomation) {
+        if (isScene) {
+            if (window.sceneEditor && typeof window.sceneEditor.renderSceneEditor === 'function') {
+                window.sceneEditor.renderSceneEditor(sceneSection, item, () => checkDirty());
+            }
+        } else if (isAutomation) {
             try { renderBlocks('triggers', normalizeArray(item.triggers), expansionState?.triggers); } catch (e) { console.error('Error rendering triggers:', e); }
             try { renderBlocks('conditions', normalizeArray(item.conditions), expansionState?.conditions); } catch (e) { console.error('Error rendering conditions:', e); }
             try { renderBlocks('actions', normalizeArray(item.actions), expansionState?.actions); } catch (e) { console.error('Error rendering actions:', e); }
@@ -5992,7 +6059,7 @@ async function updateYamlView(itemOverride = null) {
         return;
     }
 
-    const type = item._type || (state.currentGroup === 'automations' ? 'automation' : 'script');
+    const type = item._type || (state.currentGroup === 'scenes' ? 'scene' : (state.currentGroup === 'automations' ? 'automation' : 'script'));
     const itemId = item.id;
 
     try {
@@ -6028,6 +6095,12 @@ function generateYamlFromEditor() {
         }
         return str;
     };
+
+    if (state.currentGroup === 'scenes' || item._type === 'scene') {
+        if (window.sceneEditor && typeof window.sceneEditor.sceneToYaml === 'function') {
+            return window.sceneEditor.sceneToYaml(item);
+        }
+    }
 
     if (state.currentGroup === 'automations') {
         return `id: ${smartQuote(item.id || '')}
@@ -6065,6 +6138,12 @@ function generateYamlFromItem(item) {
     };
 
     const isAutomation = item._type === 'automation' || state.currentGroup === 'automations';
+
+    if (item._type === 'scene' || state.currentGroup === 'scenes') {
+        if (window.sceneEditor && typeof window.sceneEditor.sceneToYaml === 'function') {
+            return window.sceneEditor.sceneToYaml(item);
+        }
+    }
 
     if (isAutomation) {
         return `id: ${smartQuote(item.id || '')}
@@ -6372,6 +6451,12 @@ function generateIdFromAlias(alias) {
 }
 
 function getEditorData() {
+    if (state.currentGroup === 'scenes' || state.selectedItem?._type === 'scene') {
+        if (window.sceneEditor && typeof window.sceneEditor.collectSceneEditorData === 'function') {
+            return window.sceneEditor.collectSceneEditorData(state.selectedItem, elements.editorAlias?.value || '');
+        }
+    }
+
     const isAutomation = state.currentGroup === 'automations';
 
     const tags = elements.editorTags ? normalizeTagsInput(elements.editorTags.value) : [];
@@ -6928,6 +7013,12 @@ function applyFieldValidation(blockEl) {
 }
 
 function validateEditorFields() {
+    if (state.currentGroup === 'scenes' || state.selectedItem?._type === 'scene') {
+        if (window.sceneEditor && typeof window.sceneEditor.validateSceneEditor === 'function') {
+            return window.sceneEditor.validateSceneEditor();
+        }
+        return { valid: true, firstInvalid: null };
+    }
     const blocks = document.querySelectorAll('.action-block');
     blocks.forEach(block => applyFieldValidation(block));
     const firstInvalid = document.querySelector('.block-field.invalid');
@@ -6935,6 +7026,28 @@ function validateEditorFields() {
 }
 
 function createNewItem() {
+    if (state.currentGroup === 'scenes') {
+        const newScene = {
+            id: `new_${Date.now()}`,
+            name: 'New Scene',
+            alias: 'New Scene',
+            icon: '',
+            entities: {},
+            _type: 'scene'
+        };
+        state.selectedItem = newScene;
+        state.isNewItem = true;
+        checkDirty();
+        populateEditor(newScene);
+        showEditor();
+        if (elements.editorAlias) {
+            elements.editorAlias.focus();
+            elements.editorAlias.select();
+        }
+        state.originalItemSnapshot = JSON.stringify(getEditorData());
+        return;
+    }
+
     const isAutomation = state.currentGroup === 'automations';
 
     const newItem = {
@@ -8932,7 +9045,13 @@ function updateBlockData(section, index, newData) {
         renderBlocks('conditions', state.selectedItem.conditions);
     } else {
         // Actions
-        if (state.currentGroup === 'automations') {
+        if (state.currentGroup === 'scenes' || item._type === 'scene') {
+        if (window.sceneEditor && typeof window.sceneEditor.sceneToYaml === 'function') {
+            return window.sceneEditor.sceneToYaml(item);
+        }
+    }
+
+    if (state.currentGroup === 'automations') {
             state.selectedItem.actions[index] = newData;
             renderBlocks('actions', state.selectedItem.actions);
         } else {
@@ -10060,10 +10179,11 @@ async function init() {
         ]).catch(err => console.warn('[init] Failed to pre-load caches:', err));
     }
 
-    // Fetch both counts on startup (in parallel)
+    // Fetch counts on startup (in parallel)
     const [automations, scripts] = await Promise.all([
         fetchAutomations(),
-        fetchScripts()
+        fetchScripts(),
+        fetchScenes()
     ]);
 
     // Load the current group's items with full HA state info

@@ -31,6 +31,15 @@ import {
     getRawAutomationYaml,
     getRawScriptYaml
 } from './automation-service.js';
+import {
+    extractScenes,
+    getScene,
+    getRawSceneYaml,
+    sceneToYaml,
+    createScene,
+    updateScene,
+    deleteScene
+} from './scene-service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -553,6 +562,76 @@ app.delete('/api/script/:id', async (req, res) => {
 });
 
 // ============================================
+// API Routes - Scenes
+// ============================================
+
+app.get('/api/scenes', async (req, res) => {
+    try {
+        const scenes = await extractScenes(CONFIG_PATH);
+        res.json({ success: true, scenes });
+    } catch (error) {
+        console.error('[API] Error fetching scenes:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/scene/:id', async (req, res) => {
+    try {
+        const scene = await getScene(req.params.id, CONFIG_PATH);
+        if (!scene) {
+            return res.status(404).json({ success: false, error: 'Scene not found' });
+        }
+        res.json({ success: true, scene, yaml: sceneToYaml(scene) });
+    } catch (error) {
+        console.error('[API] Error fetching scene:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.get('/api/scene/:id/raw-yaml', async (req, res) => {
+    try {
+        const rawYaml = await getRawSceneYaml(req.params.id, CONFIG_PATH);
+        if (!rawYaml) {
+            return res.status(404).json({ success: false, error: 'Scene not found' });
+        }
+        res.json({ success: true, yaml: rawYaml });
+    } catch (error) {
+        console.error('[API] Error fetching raw scene YAML:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/scene', async (req, res) => {
+    try {
+        const scene = await createScene(req.body, CONFIG_PATH);
+        res.json({ success: true, scene });
+    } catch (error) {
+        console.error('[API] Error creating scene:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.put('/api/scene/:id', async (req, res) => {
+    try {
+        await updateScene(req.params.id, req.body, CONFIG_PATH);
+        res.json({ success: true });
+    } catch (error) {
+        console.error('[API] Error updating scene:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.delete('/api/scene/:id', async (req, res) => {
+    try {
+        await deleteScene(req.params.id, CONFIG_PATH);
+        res.json({ success: true });
+    } catch (error) {
+        console.error('[API] Error deleting scene:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// ============================================
 // API Routes - Home Assistant States
 // ============================================
 
@@ -645,6 +724,17 @@ app.post('/api/reload/scripts', async (req, res) => {
         res.json({ success: true, message: 'Scripts reloaded' });
     } catch (error) {
         console.error('[API] Error reloading scripts:', error);
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+// Reload scenes in HA
+app.post('/api/reload/scenes', async (req, res) => {
+    try {
+        await callHomeAssistantService('scene', 'reload');
+        res.json({ success: true, message: 'Scenes reloaded' });
+    } catch (error) {
+        console.error('[API] Error reloading scenes:', error);
         res.status(500).json({ success: false, error: error.message });
     }
 });
@@ -869,6 +959,11 @@ app.post('/api/run/:domain/:itemId', async (req, res) => {
                 serviceName = entity_id.replace('script.', '');
             }
             await callHomeAssistantService('script', serviceName, {});
+        } else if (domain === 'scene') {
+            const serviceData = {
+                entity_id: entity_id || `scene.${itemId.toLowerCase().replace(/\s+/g, '_')}`
+            };
+            await callHomeAssistantService('scene', 'turn_on', serviceData);
         } else {
             return res.status(400).json({ success: false, error: 'Invalid domain' });
         }

@@ -77,6 +77,14 @@
             Scripts
             <span class="group-count" id="script-count">0</span>
           </button>
+          <button class="group-item" data-group="scenes">
+            <svg class="group-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+            Scenes
+            <span class="group-count" id="scene-count">0</span>
+          </button>
         </nav>
 
         <div class="sidebar-header sidebar-header-folders">
@@ -301,6 +309,9 @@
                 </div>
               </div>
             </div>
+
+            <!-- Scene Editor Section (shown when editing scenes) -->
+            <div class="editor-section scene-editor-section" id="scene-editor-section" style="display: none;"></div>
 
             <!-- Triggers Section -->
             <div class="editor-section" id="triggers-section">
@@ -1306,6 +1317,7 @@
   <!-- Ingress URL Fix - Must load first to intercept fetch calls -->
   <script src="js/ingress-fix.js"></script>
   <script src="js/fieldComponents.js"></script>
+  <script src="js/sceneEditor.js"></script>
   <script src="js/yamlEditor.js"></script>
   <script src="app.js"></script>
 </body>
