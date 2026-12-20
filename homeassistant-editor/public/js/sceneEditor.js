@@ -292,6 +292,7 @@
     function sceneToYaml(scene) {
         const smartQuote = (val) => {
             if (val === null || val === undefined) return "''";
+            if (typeof val === 'number' || typeof val === 'boolean') return String(val);
             const str = String(val);
             if (str === '' || /[\n\t"':#\[\]\{\}\(\)\*&!|,>]/.test(str) || !isNaN(Number(str)) || /^(true|false|on|off|yes|no)$/i.test(str)) {
                 return `'${str.replace(/'/g, "''")}'`;
